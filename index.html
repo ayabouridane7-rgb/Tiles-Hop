@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<title>Tiles Hop – نيون</title>
+<style>
+:root{
+  --bg:#050811;
+  --tile-on:#05d9e8;
+  --tile-glow:rgba(5,217,232,0.6);
+  --tile-off:rgba(255,255,255,0.04);
+  --ball:#ffffff;
+  --danger:#ff2a6d;
+  --accent:#d300c5;
+  --gold:#ffd700;
+  --muted:#5f7a9a;
+  --ink:#e8f4fd;
+  --glass:rgba(5,8,17,0.7);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;}
+html,body{width:100%;height:100%;background:var(--bg);overflow:hidden;font-family:"Segoe UI","Cairo",system-ui,sans-serif;color:var(--ink);}
+
+/* ── canvas ── */
+#c{display:block;position:fixed;inset:0;touch-action:none;}
+
+/* ── HUD ── */
+#hud{
+  position:fixed;top:0;left:0;right:0;z-index:10;
+  display:flex;justify-content:space-between;align-items:flex-start;
+  padding:max(14px,env(safe-area-inset-top)) 18px 0;
+  pointer-events:none;
+}
+.badge{
+  background:var(--glass);backdrop-filter:blur(10px);
+  border:1px solid rgba(5,217,232,0.2);border-radius:14px;
+  padding:8px 14px;min-width:66px;text-align:center;
+}
+.badge .n{font-size:clamp(16px,4vw,22px);font-weight:800;letter-spacing:.5px;}
+.badge .l{font-size:10px;color:var(--muted);margin-top:2px;}
+.combo-badge .n{color:var(--tile-on);text-shadow:0 0 12px var(--tile-glow);}
+
+/* ── overlays ── */
+.ov{
+  position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 30%,rgba(3,5,15,.93),rgba(2,3,8,.98));
+  backdrop-filter:blur(8px);padding:20px;
+}
+.ov.h{display:none;}
+.panel{max-width:420px;width:100%;text-align:center;}
+.logo{
+  font-size:clamp(34px,9vw,52px);font-weight:900;letter-spacing:3px;margin:0 0 4px;
+  background:linear-gradient(135deg,var(--tile-on),var(--accent) 55%,var(--gold));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 20px rgba(5,217,232,.5));
+}
+.sub{color:var(--muted);font-size:13px;line-height:1.8;margin:0 0 24px;}
+.stats-row{display:flex;gap:12px;justify-content:center;margin-bottom:24px;flex-wrap:wrap;}
+.sc{background:var(--glass);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:14px 18px;min-width:100px;}
+.sc span{display:block;font-size:26px;font-weight:800;}
+.sc small{display:block;font-size:11px;color:var(--muted);margin-top:3px;}
+.how{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:26px;}
+.how-item{background:var(--glass);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px 12px;font-size:11px;color:var(--muted);max-width:90px;display:flex;flex-direction:column;align-items:center;gap:5px;}
+.how-item .ic{font-size:20px;}
+.cta{
+  display:block;width:100%;border:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--tile-on),#0090d4);
+  color:#021015;font-weight:800;font-size:17px;
+  padding:15px 20px;border-radius:999px;margin-top:10px;
+  box-shadow:0 8px 28px -6px rgba(5,217,232,.6);
+  transition:transform .15s;
+}
+.cta:active{transform:scale(.96);}
+.cta.ghost{background:transparent;color:var(--ink);border:1px solid rgba(255,255,255,.15);box-shadow:none;}
+.best-line{color:var(--muted);font-size:12px;margin-top:16px;}
+#lvl-flash{
+  position:fixed;top:42%;left:0;right:0;text-align:center;z-index:9;
+  font-size:clamp(18px,5vw,26px);font-weight:800;letter-spacing:3px;
+  color:var(--tile-on);text-shadow:0 0 20px var(--tile-glow);
+  opacity:0;transform:translateY(10px);pointer-events:none;
+  transition:opacity .35s,transform .35s;
+}
+#lvl-flash.show{opacity:1;transform:translateY(0);}
+#btns{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));right:14px;z-index:10;display:flex;flex-direction:column;gap:8px;}
+.ibtn{
+  width:40px;height:40px;border-radius:11px;border:1px solid rgba(255,255,255,.1);
+  background:var(--glass);color:var(--ink);font-size:16px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);
+}
+.ibtn.off{opacity:.35;}
+
+/* particles */
+.px{position:fixed;pointer-events:none;width:7px;height:7px;border-radius:50%;z-index:15;animation:pxa .55s ease-out forwards;}
+@keyframes pxa{0%{opacity:1;transform:translate(0,0) scale(1);}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.15);}}
+.ptxt{position:fixed;pointer-events:none;font-weight:800;font-size:15px;letter-spacing:.5px;z-index:15;text-shadow:0 0 10px currentColor;animation:ptxa .7s ease-out forwards;}
+@keyframes ptxa{0%{opacity:0;transform:translate(-50%,-40%) scale(.8);}15%{opacity:1;transform:translate(-50%,-70%) scale(1.05);}100%{opacity:0;transform:translate(-50%,-130%) scale(1);}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="badge"><div class="n" id="hScore">0</div><div class="l">النقاط</div></div>
+  <div class="badge combo-badge"><div class="n" id="hCombo">0</div><div class="l">COMBO</div></div>
+  <div class="badge"><div class="n" id="hLevel">1</div><div class="l">مستوى</div></div>
+</div>
+<div id="lvl-flash"></div>
+<div id="btns">
+  <button class="ibtn" id="pauseBtn">❚❚</button>
+  <button class="ibtn" id="musicBtn">🎵</button>
+  <button class="ibtn" id="sfxBtn">🔊</button>
+</div>
+
+<!-- START -->
+<div class="ov" id="ovStart">
+  <div class="panel">
+    <h1 class="logo">TILES HOP</h1>
+    <p class="sub">اضغط على البلاطات النيونية المضيئة فقط — وتجنّب الفراغات البيضاء.<br>كل مستوى يزيد السرعة ويغيّر عالمك.</p>
+    <div class="how">
+      <div class="how-item"><span class="ic">👆</span>انقر على البلاطة</div>
+      <div class="how-item"><span class="ic">⚡</span>لا تفوّت أي واحدة</div>
+      <div class="how-item"><span class="ic">🏆</span>اجمع الكومبو</div>
+    </div>
+    <button class="cta" id="startBtn">ابدأ اللعب</button>
+    <button class="cta ghost h" id="contBtn">متابعة – مستوى <span id="contLvl"></span></button>
+    <p class="best-line">الأفضل: <b id="bestLine">0</b></p>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div class="ov h" id="ovPause">
+  <div class="panel">
+    <h2 style="font-size:clamp(26px,7vw,38px);font-weight:800;margin-bottom:22px;">إيقاف مؤقت</h2>
+    <button class="cta" id="resumeBtn">متابعة</button>
+    <button class="cta ghost" id="menuBtn1">القائمة</button>
+  </div>
+</div>
+
+<!-- LEVEL COMPLETE -->
+<div class="ov h" id="ovWin">
+  <div class="panel">
+    <h2 style="font-size:clamp(24px,6vw,34px);font-weight:800;color:var(--tile-on);text-shadow:0 0 18px var(--tile-glow);margin-bottom:6px;">🎉 مستوى مكتمل!</h2>
+    <p id="winName" style="color:var(--muted);font-size:13px;margin-bottom:18px;"></p>
+    <div class="stats-row">
+      <div class="sc"><span id="wScore">0</span><small>النقاط</small></div>
+      <div class="sc"><span id="wCombo">0</span><small>أعلى كومبو</small></div>
+      <div class="sc"><span id="wAcc">0%</span><small>الدقة</small></div>
+    </div>
+    <button class="cta" id="nextBtn">المستوى التالي ▶</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="ov h" id="ovOver">
+  <div class="panel">
+    <h2 style="font-size:clamp(24px,6vw,34px);font-weight:800;color:var(--danger);text-shadow:0 0 18px rgba(255,42,109,.6);margin-bottom:18px;">انتهت الجولة</h2>
+    <div class="stats-row">
+      <div class="sc"><span id="oLevel">0</span><small>المستوى</small></div>
+      <div class="sc"><span id="oScore">0</span><small>النقاط</small></div>
+      <div class="sc"><span id="oAcc">0%</span><small>الدقة</small></div>
+    </div>
+    <button class="cta" id="retryBtn">إعادة المحاولة</button>
+    <button class="cta ghost" id="menuBtn2">القائمة</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   TILES HOP – complete single-file implementation
+   ================================================================ */
+
+// ── Storage ──────────────────────────────────────────────────────
+const LS_BEST = "th_best", LS_LVL = "th_lvl";
+let bestScore = 0, maxLevel = 1;
+try { bestScore = +localStorage.getItem(LS_BEST) || 0; maxLevel = +localStorage.getItem(LS_LVL) || 1; } catch {}
+function saveBest(s){ if(s>bestScore){bestScore=s;try{localStorage.setItem(LS_BEST,s);}catch{}}  }
+function saveLvl(l){  if(l>maxLevel){maxLevel=l;try{localStorage.setItem(LS_LVL,l);}catch{}}  }
+
+// ── Audio (Web Audio API, no external files) ──────────────────────
+let actx=null, musicOn=true, sfxOn=true, musicTimer=null, mStep=0;
+function ensureAudio(){
+  if(!actx){try{actx=new(window.AudioContext||window.webkitAudioContext)();}catch{}}
+  if(actx?.state==='suspended') actx.resume();
+  return actx;
+}
+function tone(freq,dur,type,vol,delay=0){
+  const a=ensureAudio(); if(!a||!sfxOn) return;
+  const t0=a.currentTime+delay;
+  const o=a.createOscillator(), g=a.createGain();
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(.0001,t0);
+  g.gain.exponentialRampToValueAtTime(vol||.07,t0+.015);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(t0); o.stop(t0+dur+.02);
+}
+const SFX={
+  hop:(c=0)=>{ const f=220*Math.pow(2,(Math.min(c,12))/12); tone(f,.12,'triangle',.08); },
+  miss:()=>{ tone(100,.35,'sawtooth',.07); },
+  combo:(n)=>{ tone(440,.1,'sine',.06); tone(660,.14,'sine',.06,0.08); if(n>=20)tone(880,.2,'sine',.06,0.16); },
+  levelup:()=>{ [0,4,7,12].forEach((s,i)=>tone(220*Math.pow(2,s/12),.22,'sine',.07,i*.09)); },
+  over:()=>{ [12,7,4,0].forEach((s,i)=>tone(220*Math.pow(2,(s-12)/12),.3,'sawtooth',.07,i*.12)); },
+  click:()=>tone(480,.06,'square',.04),
+};
+const MUSIC_NOTES=[0,4,7,4,2,7,0,9];
+function startMusic(tempo=400){
+  stopMusic();
+  if(!musicOn) return;
+  musicTimer=setInterval(()=>{
+    const a=ensureAudio(); if(!a||!musicOn) return;
+    const f=110*Math.pow(2,MUSIC_NOTES[mStep%MUSIC_NOTES.length]/12);
+    tone(f,tempo/1000*.85,'sine',.03);
+    mStep++;
+  },tempo);
+}
+function stopMusic(){ clearInterval(musicTimer); musicTimer=null; }
+
+// ── Level Config ──────────────────────────────────────────────────
+function getLevel(n){
+  n=Math.max(1,n);
+  const cols=n<=12?4:n<=28?5:6;
+  const speed=Math.min(14, 3.2+n*.22);          // tile scroll px/frame
+  const hue=(n*53)%360;
+  const tileW=1/cols;                             // fraction of screen
+  const requiredTiles=Math.min(50,14+Math.floor(n*1.2));
+  const names=["إحماء","تسارع","اندفاع","عاصفة","جنون","لهب","مدار","تحليق","انفجار","أسطورة"];
+  const nameIdx=Math.min(Math.floor((n-1)/5),names.length-1);
+  return {n,cols,speed,hue,tileW,requiredTiles,name:`${names[nameIdx]} ${n}`};
+}
+
+// ── Canvas & resize ───────────────────────────────────────────────
+const cvs=document.getElementById('c');
+const ctx=cvs.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2.5);
+  W=window.innerWidth; H=window.innerHeight;
+  cvs.width=W*DPR; cvs.height=H*DPR;
+  cvs.style.width=W+'px'; cvs.style.height=H+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(running) rebuildLayout();
+}
+window.addEventListener('resize',resize);
+resize();
+
+// ── Game State ────────────────────────────────────────────────────
+let cfg=null, running=false, paused=false;
+let score=0, combo=0, bestCombo=0, hits=0, misses=0, lvlScore=0;
+let tiles=[], ballY=0, ballX=0, scrollY=0;
+let currentTileIdx=0, nextRequiredIdx=0;
+let animFrame=null, gameOver=false;
+let hue=220, hueTarget=220;
+let shakeFrames=0;
+let bgParticles=[];
+let pendingLevelUp=false;
+
+// tile layout
+let COLS=4, TILE_W=0, TILE_H=0, BALL_R=0;
+const TILE_GAP_RATIO=0.05; // gap between tiles as fraction of tile width
+
+function rebuildLayout(){
+  COLS=cfg.cols;
+  TILE_W=Math.floor(W/COLS);
+  TILE_H=Math.floor(TILE_W*0.72);
+  BALL_R=Math.floor(TILE_W*0.22);
+}
+
+// ── Tile generation ───────────────────────────────────────────────
+// Each tile: { col, worldY, active:bool, hit:bool, flash:0 }
+// Tiles scroll downward; ball stays roughly at 55% of screen height.
+// A new tile is placed one row above the topmost existing tile.
+
+const TILE_COUNT_BUFFER=30;
+
+function tileX(col){ return col*TILE_W + TILE_W*TILE_GAP_RATIO/2; }
+function tileScreenY(worldY){ return worldY - scrollY; }
+
+function generateTile(worldY){
+  // pick a col that differs from the previous tile's col when possible
+  const lastCol = tiles.length ? tiles[tiles.length-1].col : -1;
+  let col;
+  do { col=Math.floor(Math.random()*COLS); } while(col===lastCol && COLS>1);
+  tiles.push({col, worldY, active:true, hit:false, flash:0, flashCol:'#fff'});
+}
+
+function initTiles(){
+  tiles=[];
+  // fill screen top-to-bottom with tiles starting from a fixed worldY
+  // worldY=0 is the first tile; tiles go downward (increasing worldY)
+  // The ball starts on the first tile.
+  const startY=Math.floor(H*0.52);
+  // generate tiles going UP (negative worldY offsets) so screen is pre-filled
+  let y=startY;
+  for(let i=0;i<TILE_COUNT_BUFFER;i++){
+    tiles.push({col:i===0?Math.floor(COLS/2):Math.floor(Math.random()*COLS), worldY:y, active:true, hit:false, flash:0, flashCol:'#fff'});
+    y-=TILE_H*1.28;
+  }
+  tiles.reverse();
+  currentTileIdx=tiles.length-1; // ball starts on last tile (bottom one)
+  nextRequiredIdx=currentTileIdx-1;
+  ballX=tileX(tiles[currentTileIdx].col)+TILE_W/2;
+  ballY=tiles[currentTileIdx].worldY-BALL_R-2;
+  scrollY=ballY-(H*0.54);
+}
+
+function ensureTilesAbove(){
+  const topmost=tiles[0].worldY;
+  while(tiles.length<TILE_COUNT_BUFFER || topmost>scrollY-TILE_H*2){
+    const above=tiles[0].worldY-TILE_H*1.28;
+    const lastCol=tiles[0].col;
+    let col; do{col=Math.floor(Math.random()*COLS);}while(col===lastCol&&COLS>1);
+    tiles.unshift({col,worldY:above,active:true,hit:false,flash:0,flashCol:'#fff'});
+    break; // add one per frame to avoid spikes
+  }
+}
+
+function pruneTilesBelow(){
+  // remove tiles far below the screen
+  while(tiles.length>TILE_COUNT_BUFFER*2 && tiles[tiles.length-1].worldY > scrollY+H+TILE_H*4){
+    tiles.pop();
+  }
+}
+
+// ── Hit / miss detection ──────────────────────────────────────────
+function handlePress(px){
+  if(!running||paused||gameOver) return;
+  // Find which column was pressed
+  const col=Math.floor(px/TILE_W);
+  // The "next" tile the ball must hop to
+  const nextT=tiles[nextRequiredIdx];
+  if(!nextT) return;
+
+  if(nextT.col===col){
+    // Correct!
+    nextT.hit=true; nextT.flash=18; nextT.flashCol=tileColor();
+    currentTileIdx=nextRequiredIdx;
+    nextRequiredIdx=currentTileIdx-1;
+    // animate ball to new tile
+    ballX=tileX(nextT.col)+TILE_W/2;
+
+    hits++;
+    combo++;
+    bestCombo=Math.max(bestCombo,combo);
+    const gain=Math.round((80+cfg.n*3)*(1+Math.min(combo,40)*.08));
+    score+=gain; lvlScore+=gain;
+    updateHud();
+    SFX.hop(Math.floor(combo/3));
+    if(combo>0&&combo%10===0){ SFX.combo(combo); burstAt(tileScreenX(nextT.col),tileScreenY(nextT.worldY)+TILE_H/2); popTxt(tileScreenX(nextT.col)+TILE_W/2, tileScreenY(nextT.worldY),'COMBO x'+combo,'#05d9e8'); }
+
+    // Check level complete
+    const tilesHit=hits;
+    if(tilesHit>=cfg.requiredTiles) pendingLevelUp=true;
+  } else {
+    // Wrong column
+    misses++;
+    combo=0;
+    updateHud();
+    SFX.miss();
+    shake();
+    const wrongT=tiles.find(t=>t.col===col && Math.abs(tileScreenY(t.worldY)-H*.5)<TILE_H*2);
+    if(wrongT){wrongT.flash=14;wrongT.flashCol='#ff2a6d';}
+    // 3 misses = game over
+    if(misses>=3) triggerOver();
+  }
+}
+
+function tileScreenX(col){ return col*TILE_W; }
+function tileColor(){
+  return `hsl(${(hue)%360},90%,62%)`;
+}
+
+// ── Scroll: camera follows ball ───────────────────────────────────
+function updateScroll(){
+  const targetScroll=ballY-(H*0.54);
+  scrollY+=(targetScroll-scrollY)*0.12;
+}
+
+// ── Background particles ──────────────────────────────────────────
+function spawnBgParticles(){
+  for(let i=0;i<22;i++){
+    bgParticles.push({
+      x:Math.random()*W, y:Math.random()*H,
+      r:1+Math.random()*2.5, a:Math.random()*.35,
+      vy:-(0.3+Math.random()*.6), life:1
+    });
+  }
+}
+spawnBgParticles();
+function updateBgParticles(){
+  for(let i=bgParticles.length-1;i>=0;i--){
+    const p=bgParticles[i];
+    p.y+=p.vy; p.life-=0.003;
+    if(p.life<=0||p.y<-10){
+      bgParticles[i]={x:Math.random()*W,y:H+5,r:1+Math.random()*2.5,a:Math.random()*.3,vy:-(0.3+Math.random()*.6),life:1};
+    }
+  }
+}
+
+// ── DOM particles / pop text ──────────────────────────────────────
+function burstAt(x,y,color,n=12){
+  color=color||tileColor();
+  for(let i=0;i<n;i++){
+    const el=document.createElement('span');
+    el.className='px';
+    const a=(Math.PI*2*i/n)+Math.random()*.5;
+    const d=28+Math.random()*38;
+    el.style.cssText=`left:${x}px;top:${y}px;background:${color};--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d}px`;
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),560);
+  }
+}
+function popTxt(x,y,txt,color){
+  const el=document.createElement('div');
+  el.className='ptxt';
+  el.textContent=txt;
+  el.style.cssText=`left:${x}px;top:${y}px;color:${color||'#fff'}`;
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(),720);
+}
+function shake(){ shakeFrames=14; }
+
+// ── HUD & overlays ────────────────────────────────────────────────
+function updateHud(){
+  document.getElementById('hScore').textContent=score;
+  document.getElementById('hCombo').textContent=combo;
+  document.getElementById('hLevel').textContent=cfg.n;
+}
+function flashLevelBanner(name){
+  const el=document.getElementById('lvl-flash');
+  el.textContent=name;
+  el.classList.add('show');
+  clearTimeout(flashLevelBanner._t);
+  flashLevelBanner._t=setTimeout(()=>el.classList.remove('show'),1100);
+}
+function ov(id,show){ document.getElementById(id).classList.toggle('h',!show); }
+
+// ── Level flow ────────────────────────────────────────────────────
+function startLevel(n){
+  cfg=getLevel(n);
+  rebuildLayout();
+  score=cfg.n===1?0:score; lvlScore=0;
+  combo=0; bestCombo=0; hits=0; misses=0;
+  gameOver=false; pendingLevelUp=false;
+  hue=cfg.hue; hueTarget=cfg.hue;
+  initTiles();
+  updateHud();
+  flashLevelBanner(cfg.name);
+  startMusic(Math.max(180,450-cfg.n*5));
+}
+
+function doLevelComplete(){
+  running=false; stopMusic();
+  saveBest(score); saveLvl(cfg.n+1);
+  SFX.levelup();
+  const acc=hits+misses>0?Math.round(hits/(hits+misses)*100):100;
+  document.getElementById('wScore').textContent=lvlScore;
+  document.getElementById('wCombo').textContent=bestCombo;
+  document.getElementById('wAcc').textContent=acc+'%';
+  document.getElementById('winName').textContent=cfg.name;
+  ov('ovWin',true);
+}
+
+function triggerOver(){
+  gameOver=true; running=false; stopMusic();
+  saveBest(score);
+  SFX.over();
+  setTimeout(()=>{
+    const acc=hits+misses>0?Math.round(hits/(hits+misses)*100):100;
+    document.getElementById('oLevel').textContent=cfg.n;
+    document.getElementById('oScore').textContent=score;
+    document.getElementById('oAcc').textContent=acc+'%';
+    ov('ovOver',true);
+  },500);
+}
+
+// ── Draw ──────────────────────────────────────────────────────────
+function drawBg(){
+  // smooth hue lerp
+  let diff=hueTarget-hue; diff=((diff+540)%360)-180;
+  hue+=diff*.04;
+
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,`hsl(${hue},45%,6%)`);
+  g.addColorStop(1,`hsl(${(hue+40)%360},55%,4%)`);
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,W,H);
+
+  // floating bg particles
+  updateBgParticles();
+  for(const p of bgParticles){
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle=`hsla(${(hue+160)%360},80%,65%,${p.a*p.life})`;
+    ctx.fill();
+  }
+}
+
+function drawTiles(){
+  const gapX=TILE_W*TILE_GAP_RATIO;
+  const gapY=TILE_H*0.08;
+  const tw=TILE_W-gapX;
+  const th=TILE_H-gapY;
+  const borderR=Math.min(16,tw*.12);
+
+  for(const t of tiles){
+    const sy=tileScreenY(t.worldY);
+    if(sy>H+TILE_H||sy<-TILE_H*2) continue;
+    const sx=t.col*TILE_W+gapX/2;
+
+    if(t.flash>0){
+      t.flash--;
+      // flashing tile (correct=tileColor, wrong=red)
+      ctx.save();
+      ctx.shadowColor=t.flashCol;
+      ctx.shadowBlur=28;
+      ctx.fillStyle=t.flashCol;
+      roundRect(sx,sy,tw,th,borderR);
+      ctx.fill();
+      ctx.restore();
+    } else if(t.active && !t.hit){
+      // active (target) tile – neon glow
+      const col=tileColor();
+      ctx.save();
+      ctx.shadowColor=col;
+      ctx.shadowBlur=22;
+      // outer glow layer
+      ctx.fillStyle=`hsla(${hue},90%,62%,0.18)`;
+      roundRect(sx-4,sy-4,tw+8,th+8,borderR+4);
+      ctx.fill();
+      // tile body
+      const tg=ctx.createLinearGradient(sx,sy,sx,sy+th);
+      tg.addColorStop(0,`hsla(${hue},95%,72%,0.95)`);
+      tg.addColorStop(1,`hsla(${(hue+30)%360},90%,52%,0.9)`);
+      ctx.fillStyle=tg;
+      roundRect(sx,sy,tw,th,borderR);
+      ctx.fill();
+      // shine
+      ctx.fillStyle='rgba(255,255,255,0.18)';
+      roundRect(sx+tw*.12,sy+th*.08,tw*.76,th*.28,borderR*.5);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // inactive / already passed tile
+      ctx.fillStyle='rgba(255,255,255,0.04)';
+      roundRect(sx,sy,tw,th,borderR);
+      ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,0.07)';
+      ctx.lineWidth=1;
+      roundRect(sx,sy,tw,th,borderR);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBall(){
+  const bsy=ballY-scrollY;
+  const col=tileColor();
+  // shadow
+  ctx.save();
+  ctx.shadowColor=col;
+  ctx.shadowBlur=30;
+  // body
+  const bg=ctx.createRadialGradient(ballX-BALL_R*.3,bsy-BALL_R*.3,1,ballX,bsy,BALL_R);
+  bg.addColorStop(0,'#ffffff');
+  bg.addColorStop(0.5,col);
+  bg.addColorStop(1,`hsl(${(hue+30)%360},90%,45%)`);
+  ctx.beginPath();
+  ctx.arc(ballX,bsy,BALL_R,0,Math.PI*2);
+  ctx.fillStyle=bg;
+  ctx.fill();
+  // specular
+  ctx.beginPath();
+  ctx.arc(ballX-BALL_R*.28,bsy-BALL_R*.28,BALL_R*.3,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.55)';
+  ctx.fill();
+  ctx.restore();
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ── Main loop ─────────────────────────────────────────────────────
+let lastT=performance.now();
+function loop(now){
+  animFrame=requestAnimationFrame(loop);
+  const dt=Math.min(2.5,(now-lastT)/16.67);
+  lastT=now;
+
+  if(running&&!paused&&!gameOver){
+    // ball always sits on its tile – scrollY moves
+    updateScroll();
+    ensureTilesAbove();
+    pruneTilesBelow();
+
+    if(pendingLevelUp){ pendingLevelUp=false; running=false; setTimeout(doLevelComplete,120); }
+  }
+
+  // draw
+  ctx.save();
+  if(shakeFrames>0){
+    shakeFrames--;
+    ctx.translate((Math.random()-.5)*shakeFrames*.9,(Math.random()-.5)*shakeFrames*.9);
+  }
+  drawBg();
+  drawTiles();
+  if(running||gameOver) drawBall();
+  ctx.restore();
+}
+animFrame=requestAnimationFrame(loop);
+
+// ── Input ─────────────────────────────────────────────────────────
+function pressAt(clientX){
+  ensureAudio();
+  if(!running||paused||gameOver) return;
+  handlePress(clientX);
+}
+document.getElementById('c').addEventListener('pointerdown',e=>pressAt(e.clientX));
+document.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    if(running&&!paused&&!gameOver){
+      const x=e.key==='ArrowLeft'?TILE_W*.5:(e.key==='ArrowRight'?W-TILE_W*.5:ballX);
+      pressAt(x); e.preventDefault();
+    }
+  }
+  if(e.key==='Escape'||e.key==='p'||e.key==='P') togglePause();
+});
+
+// ── Button wiring ─────────────────────────────────────────────────
+function hideAll(){ ['ovStart','ovPause','ovWin','ovOver'].forEach(id=>ov(id,false)); }
+function gotoMenu(){
+  running=false; stopMusic();
+  hideAll(); ov('ovStart',true);
+  refreshMenu();
+}
+function refreshMenu(){
+  document.getElementById('bestLine').textContent=bestScore;
+  const cl=document.getElementById('contBtn');
+  if(maxLevel>1){
+    cl.classList.remove('h');
+    document.getElementById('contLvl').textContent=maxLevel;
+  } else cl.classList.add('h');
+}
+function doStart(lvl){
+  ensureAudio();
+  hideAll();
+  running=true;
+  startLevel(lvl);
+}
+function togglePause(){
+  if(!running&&!paused) return;
+  paused=!paused;
+  if(paused){stopMusic();ov('ovPause',true);}
+  else{ov('ovPause',false);startMusic(Math.max(180,450-cfg.n*5));}
+}
+
+document.getElementById('startBtn').addEventListener('click',()=>{SFX.click();doStart(1);});
+document.getElementById('contBtn').addEventListener('click',()=>{SFX.click();doStart(maxLevel);});
+document.getElementById('resumeBtn').addEventListener('click',()=>{SFX.click();togglePause();});
+document.getElementById('menuBtn1').addEventListener('click',()=>{SFX.click();gotoMenu();});
+document.getElementById('nextBtn').addEventListener('click',()=>{SFX.click();doStart(cfg.n+1);});
+document.getElementById('retryBtn').addEventListener('click',()=>{SFX.click();doStart(cfg.n);});
+document.getElementById('menuBtn2').addEventListener('click',()=>{SFX.click();gotoMenu();});
+document.getElementById('pauseBtn').addEventListener('click',()=>{SFX.click();togglePause();});
+
+let _musicOn=true,_sfxOn=true;
+document.getElementById('musicBtn').addEventListener('click',()=>{
+  _musicOn=!_musicOn; musicOn=_musicOn;
+  document.getElementById('musicBtn').classList.toggle('off',!_musicOn);
+  if(!_musicOn) stopMusic(); else if(running&&!paused) startMusic(Math.max(180,450-cfg.n*5));
+});
+document.getElementById('sfxBtn').addEventListener('click',()=>{
+  _sfxOn=!_sfxOn; sfxOn=_sfxOn;
+  document.getElementById('sfxBtn').classList.toggle('off',!_sfxOn);
+});
+
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&running&&!paused) togglePause(); });
+
+// ── Boot ──────────────────────────────────────────────────────────
+refreshMenu();
+</script>
+</body>
+  </html>
